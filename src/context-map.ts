@@ -55,7 +55,7 @@ export interface MappedChat {
   tools: ToolDef[];
 }
 
-function userContent(content: Message["content"]): string | ContentPart[] {
+function userContent(content: Message["content"], images: boolean): string | ContentPart[] {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   const parts: ContentPart[] = [];
@@ -63,20 +63,33 @@ function userContent(content: Message["content"]): string | ContentPart[] {
     if (!part || typeof part !== "object") continue;
     if (part.type === "text") parts.push({ type: "text", text: part.text });
     if (part.type === "image") {
-      parts.push({ type: "image", mimeType: part.mimeType, data: part.data });
+      // A text-only variant rejects a replayed image server-side and every
+      // later request on that transcript fails the same way; keep the block
+      // as plain text instead of sending bytes the model cannot read.
+      parts.push(
+        images
+          ? { type: "image", mimeType: part.mimeType, data: part.data }
+          : { type: "text", text: `[image omitted: ${part.mimeType || "image"} — model does not accept image input]` },
+      );
     }
   }
   return parts;
 }
 
-export function mapContextToChat(context: TranscriptContext): MappedChat {
+export interface MapContextOptions {
+  /** Whether the target model accepts image input (from `model.input`). */
+  images?: boolean;
+}
+
+export function mapContextToChat(context: TranscriptContext, options?: MapContextOptions): MappedChat {
+  const images = options?.images ?? true;
   // Fold later system updates into the single prompt sent separately to Devin.
   const transcript = collapseSystemMessages(context);
   const systemPrompt = getCurrentSystemPrompt(transcript.messages);
   const messages: ChatHistoryItem[] = [];
   for (const message of withoutInitialSystemMessage(transcript.messages)) {
     if (message.role === "user") {
-      messages.push({ role: "user", content: userContent(message.content) });
+      messages.push({ role: "user", content: userContent(message.content, images) });
       continue;
     }
     if (message.role === "assistant") {
@@ -148,7 +161,7 @@ export function mapContextToChat(context: TranscriptContext): MappedChat {
     if (message.role === "toolResult") {
       messages.push({
         role: "tool",
-        content: userContent(message.content),
+        content: userContent(message.content, images),
         tool_call_id: message.toolCallId,
         tool_result_is_error: message.isError,
       });

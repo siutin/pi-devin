@@ -557,7 +557,7 @@ export function streamDevin(
       if (!apiKey) throw new Error("No Devin credentials. Run /login devin (uses the local Devin CLI).");
       const host = (options?.env?.DEVIN_API_SERVER_URL || "https://server.codeium.com").replace(/\/$/, "");
       const modelUid = resolveModelUid(model.id, model.thinkingLevelMap, options?.reasoning);
-      const mapped = mapContextToChat(context);
+      const mapped = mapContextToChat(context, { images: model.input?.includes("image") ?? true });
       let payload: DevinPayload = {
         system: mapped.systemPrompt,
         messages: mapped.messages,

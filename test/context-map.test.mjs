@@ -51,3 +51,34 @@ test("accepts an empty transcript", () => {
     tools: [],
   });
 });
+
+test("replaces images with a text note when the model is text-only", () => {
+  const image = { type: "image", mimeType: "image/png", data: "aGk=" };
+  const context = normalizeContext({
+    messages: [
+      { role: "user", content: [{ type: "text", text: "look" }, image], timestamp: 1 },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "read",
+        content: [{ type: "text", text: "Read image file" }, image],
+        timestamp: 2,
+      },
+    ],
+  });
+  const omitted = `[image omitted: image/png — model does not accept image input]`;
+  assert.deepEqual(mapContextToChat(context, { images: false }).messages, [
+    { role: "user", content: [{ type: "text", text: "look" }, { type: "text", text: omitted }] },
+    {
+      role: "tool",
+      content: [{ type: "text", text: "Read image file" }, { type: "text", text: omitted }],
+      tool_call_id: "call-1",
+      tool_result_is_error: undefined,
+    },
+  ]);
+  // Images ride the wire unchanged for models that accept them.
+  assert.deepEqual(mapContextToChat(context).messages[0], {
+    role: "user",
+    content: [{ type: "text", text: "look" }, image],
+  });
+});
